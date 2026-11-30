@@ -40,11 +40,25 @@ struct City: Identifiable, Hashable {
 
     static let localTitle = "My Location"
 
-    /// Cities matching `query` (all of them when it's empty), without those already `added`; My Location first.
+    /// Cities matching `query` (all of them when it's empty), without those already `added`; My Location first,
+    /// then exact name, name prefix, word prefix, name contains, and last cities that only share the zone ("Canberra" for "Sydney").
     static func search(_ query: String, excluding added: [City] = []) -> [City] {
+        let query = query.trimmingCharacters(in: .whitespaces)
         let matches = { (texts: [String]) in query.isEmpty || texts.contains { $0.localizedStandardContains(query) } }
         let mine = !added.contains(.local) && matches([localTitle, City.local.displayName]) ? [City.local] : []
-        return mine + all.filter { !added.contains($0) && matches([$0.name, $0.zone]) }
+        let found = all.filter { !added.contains($0) && matches([$0.name, $0.zone]) }
+        guard !query.isEmpty else { return mine + found }
+        let ranked = Dictionary(grouping: found) { rank($0.name, query) }
+        return mine + ranked.keys.sorted().flatMap { ranked[$0]! }
+    }
+
+    private static func rank(_ name: String, _ query: String) -> Int {
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let starts = { (text: Substring) in text.range(of: query, options: options.union(.anchored)) != nil }
+        if name.compare(query, options: options) == .orderedSame { return 0 }
+        if starts(name[...]) { return 1 }
+        if name.split(separator: " ").dropFirst().contains(where: starts) { return 2 }
+        return name.localizedStandardContains(query) ? 3 : 4
     }
 
     /// "America/Argentina/Buenos_Aires" -> "Buenos Aires", with legacy zone names given their current spelling.
