@@ -399,6 +399,13 @@ struct CityTimeTests {
         #expect(!none(["Europe/London", "America/New_York"], day: wednesday))
         #expect(TimeGrid.sharedWorkHours([City(name: "London", zone: "Europe/London")], columns: columns(home: "Europe/London", day: wednesday), workday: 9..<9) == [])
     }
+
+    /// Add City explains the limit instead of silently doing nothing (#10).
+    @Test func testAddCityExplainsTheLimit() throws {
+        #expect(City.limitMessage(count: City.limit - 1) == nil)
+        let message = try #require(City.limitMessage(count: City.limit))
+        #expect(message.contains("\(City.limit) cities") && message.count <= 75)
+    }
 }
 
 struct MenuBarTests {

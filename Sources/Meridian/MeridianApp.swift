@@ -60,7 +60,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 struct TimeGridView: View {
-    static let limit = 5
     private static let rowHeight: CGFloat = 52
 
     @AppStorage("cities") private var stored = City.defaultIDs
@@ -119,9 +118,17 @@ struct TimeGridView: View {
             Spacer()
             Picker("", selection: $twelveHour) { Text("am pm").tag(true); Text("24").tag(false) }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
+            // Stays enabled at the limit, so a click explains it instead of doing nothing.
+            let full = City.limitMessage(count: cities.count)
             Button("Add City", systemImage: "plus") { adding = true }
-                .disabled(cities.count >= Self.limit)
-                .popover(isPresented: $adding) { CityPicker(added: cities) { save(cities + [$0]); adding = false } }
+                .help(full ?? "Search for a city to compare")
+                .popover(isPresented: $adding) {
+                    if let full {
+                        Text(full).padding(12).frame(width: 260)
+                    } else {
+                        CityPicker(added: cities) { save(cities + [$0]); adding = false }
+                    }
+                }
         }
     }
 
