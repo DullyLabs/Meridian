@@ -3,12 +3,19 @@ import Foundation
 /// A place to show the time for: a named city in a time zone, or this Mac's own time zone.
 struct City: Identifiable, Hashable {
     static let local = City(name: "", zone: localID)
+    /// Most cities the window shows.
+    static let limit = 5
     static let defaults: [City] = [.local] + ["London", "New York", "Tokyo", "UTC"].compactMap { name in all.first { $0.name == name } }
 
     /// The `cities` setting the window, widget and menu bar clock share: city IDs, one per line.
     static let defaultIDs = defaults.map(\.id).joined(separator: "\n")
 
     private static let localID = "local"
+
+    /// Why no more cities can be added, or nil when one can.
+    static func limitMessage(count: Int) -> String? {
+        count >= limit ? "Meridian shows up to \(limit) cities. Remove one with ⋯ › Remove to add another." : nil
+    }
 
     static func list(_ ids: String) -> [City] { ids.split(separator: "\n").compactMap { City(id: String($0)) } }
 
