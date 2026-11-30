@@ -61,7 +61,7 @@ struct MenuBarClockView: View {
             }
             .buttonStyle(MenuRowStyle())
         }
-        // Narrower and 12-hour labels like "12a" no longer fit their hour cells.
+        // Narrower and the hour numbers no longer fit their cells.
         .frame(width: 600)
         .padding(10)
     }

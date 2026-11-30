@@ -81,8 +81,15 @@ struct HourCellView: View {
         let ink = sky.isBright ? Color.black : .white
         VStack(spacing: 0) {
             if large { Text(cell.newDay ? cell.weekday : " ").font(.system(size: 9, weight: .heavy)).tracking(0.5) }
-            Text(cell.label(twelveHour: twelveHour)).font(.system(size: large ? 14 : 12, weight: .bold))
-            if large || cell.minute != 0 { Text(cell.minute == 0 ? " " : String(format: ":%02d", cell.minute)).font(.system(size: large ? 10 : 8, weight: .semibold)) }
+            if large {
+                Text(cell.label(twelveHour: twelveHour)).font(.system(size: 14, weight: .bold))
+                Text(cell.minute == 0 ? " " : String(format: ":%02d", cell.minute)).font(.system(size: 10, weight: .semibold))
+            } else {
+                // "10a" doesn't fit a narrow cell, so the period goes on the second line.
+                Text(cell.number(twelveHour: twelveHour)).font(.system(size: 12, weight: .bold))
+                let detail = cell.detail(twelveHour: twelveHour)
+                if !detail.isEmpty { Text(detail).font(.system(size: 8, weight: .semibold)) }
+            }
         }
         .fontWidth(.compressed)
         .monospacedDigit()

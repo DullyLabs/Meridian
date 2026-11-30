@@ -15,9 +15,17 @@ struct HourCell: Identifiable {
     var weekday: String { date.formatted(Date.FormatStyle(timeZone: zone).weekday(.abbreviated)).uppercased() }
 
     /// "14" or "2p".
-    func label(twelveHour: Bool) -> String {
-        twelveHour ? "\(hour % 12 == 0 ? 12 : hour % 12)\(hour < 12 ? "a" : "p")" : String(format: "%02d", hour)
-    }
+    func label(twelveHour: Bool) -> String { number(twelveHour: twelveHour) + period(twelveHour: twelveHour) }
+
+    /// "14", or "2" in 12-hour time.
+    func number(twelveHour: Bool) -> String { twelveHour ? "\(hour % 12 == 0 ? 12 : hour % 12)" : String(format: "%02d", hour) }
+
+    /// "a" or "p" in 12-hour time.
+    func period(twelveHour: Bool) -> String { twelveHour ? (hour < 12 ? "a" : "p") : "" }
+
+    /// A narrow cell's second line, under the hour: the minutes for zones off the hour and the 12-hour period, as
+    /// "a", ":30", ":30p" or nothing.
+    func detail(twelveHour: Bool) -> String { (minute == 0 ? "" : String(format: ":%02d", minute)) + period(twelveHour: twelveHour) }
 }
 
 enum TimeGrid {
