@@ -24,15 +24,19 @@ struct FrameAutosave: NSViewRepresentable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             guard let window else { return }
-            // Once SwiftUI has given the window its default size, so that size neither wins nor gets saved.
-            Task { @MainActor [weak self, weak window, key] in
-                guard let self, let window, self.window === window else { return }
-                if let saved = UserDefaults.standard.string(forKey: key) { window.setFrame(from: saved) }
-                observers = [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map {
-                    NotificationCenter.default.addObserver(forName: $0, object: window, queue: .main) { [weak window] _ in
-                        MainActor.assumeIsolated { window.map { UserDefaults.standard.set($0.frameDescriptor, forKey: key) } }
-                    }
+            // Saved only as the window closes or the app quits, so sizes SwiftUI sets on its own are never kept.
+            let save: @Sendable (Notification) -> Void = { [weak window, key] _ in
+                MainActor.assumeIsolated {
+                    if let window, !window.styleMask.contains(.fullScreen) { UserDefaults.standard.set(window.frameDescriptor, forKey: key) }
                 }
+            }
+            observers = [
+                NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main, using: save),
+                NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main, using: save),
+            ]
+            // After SwiftUI has given the window its default size, so the saved one wins.
+            Task { @MainActor [weak window, key] in
+                if let window, let saved = UserDefaults.standard.string(forKey: key) { window.setFrame(from: saved) }
             }
         }
     }
