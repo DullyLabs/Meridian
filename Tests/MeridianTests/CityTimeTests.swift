@@ -132,6 +132,14 @@ struct CityTimeTests {
         #expect(HourCell(date: date, zone: utc, hour: 14, minute: 0, newDay: false, elevation: 0).label(twelveHour: true) == "2p")
     }
 
+    @Test func testNarrowCellsPutThePeriodUnderTheHour() {
+        let cell = { (hour: Int, minute: Int) in HourCell(date: date, zone: utc, hour: hour, minute: minute, newDay: false, elevation: 0) }
+        #expect(cell(22, 0).number(twelveHour: true) == "10" && cell(22, 0).detail(twelveHour: true) == "p")
+        #expect(cell(0, 30).number(twelveHour: true) == "12" && cell(0, 30).detail(twelveHour: true) == ":30a")
+        #expect(cell(22, 0).number(twelveHour: false) == "22" && cell(22, 0).detail(twelveHour: false) == "")
+        #expect(cell(9, 45).detail(twelveHour: false) == ":45")
+    }
+
     // MARK: - Grid mapping
 
     private func zone(_ id: String) -> TimeZone { TimeZone(identifier: id)! }
