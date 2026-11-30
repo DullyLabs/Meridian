@@ -345,6 +345,13 @@ struct CityTimeTests {
         #expect(!City.search("zzz").contains(.local))
     }
 
+    @Test func testSearchRanksNameMatchesAboveZoneOnlyMatches() {
+        #expect(City.search("Sydney", excluding: [.local]).map(\.name).prefix(2) == ["Sydney", "Canberra"])
+        #expect(City.search("london", excluding: [.local]).first?.name == "London")
+        #expect(City.search("york", excluding: [.local]).first?.name == "New York")
+        #expect(City.search("zzzq").isEmpty)
+    }
+
     @Test func testCitiesRoundTripAndSearch() {
         #expect(City.search("san fran").map(\.zone) == ["America/Los_Angeles"])
         #expect(City.defaults.compactMap { City(id: $0.id) } == City.defaults)

@@ -264,21 +264,44 @@ private struct CityPicker: View {
     let added: [City]
     let pick: (City) -> Void
     @State private var query = ""
+    @State private var highlighted = 0
+    @FocusState private var searching: Bool
 
     var body: some View {
+        let results = Array(City.search(query, excluding: added).prefix(50))
         VStack(spacing: 8) {
             TextField("Search cities", text: $query).textFieldStyle(.roundedBorder)
-            List(City.search(query, excluding: added).prefix(50)) { city in
-                Button { pick(city) } label: {
-                    if city.isLocal {
-                        Label { Text(City.localTitle) + Text("  \(city.displayName)").foregroundStyle(.secondary) } icon: { Image(systemName: "location.fill") }
-                    } else {
-                        Text(city.name)
+                .focused($searching)
+                .onSubmit { if results.indices.contains(highlighted) { pick(results[highlighted]) } }
+                .onKeyPress(.downArrow) { move(1, in: results) }
+                .onKeyPress(.upArrow) { move(-1, in: results) }
+            ScrollViewReader { proxy in
+                List(Array(results.enumerated()), id: \.element.id) { index, city in
+                    Button { pick(city) } label: {
+                        Group {
+                            if city.isLocal {
+                                Label { Text(City.localTitle) + Text("  \(city.displayName)").foregroundStyle(.secondary) } icon: { Image(systemName: "location.fill") }
+                            } else {
+                                Text(city.name)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .listRowBackground(index == highlighted ? RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.25)) : nil)
                 }
-                .buttonStyle(.plain)
+                .overlay { if results.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query) } }
+                .onChange(of: highlighted) { if results.indices.contains(highlighted) { proxy.scrollTo(results[highlighted].id) } }
             }
         }
         .padding(12).frame(width: 260, height: 320)
+        .onChange(of: query) { highlighted = 0 }
+        .defaultFocus($searching, true)
+        .onAppear { searching = true }
+    }
+
+    private func move(_ step: Int, in results: [City]) -> KeyPress.Result {
+        highlighted = min(max(highlighted + step, 0), max(results.count - 1, 0))
+        return .handled
     }
 }
