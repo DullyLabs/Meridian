@@ -11,9 +11,12 @@ struct MeridianApp: App {
 
     var body: some Scene {
         Window("Meridian", id: "main") {
+            // At 960 points a 25-hour day's cells are 22.7 points wide, and "12p" needs 19.6.
             TimeGridView().frame(minWidth: 960, minHeight: 420)
+                .background(FrameAutosave(key: "MainWindowFrame"))
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in openAtLogin = Self.loginItemOn }
         }
+        .defaultSize(width: 1280, height: 560)
         .commands {
             CommandGroup(after: .appSettings) {
                 Toggle("Desktop Widget", isOn: Binding(get: { showWidget }, set: { showWidget = $0; DesktopWidget.shared.setVisible($0) }))
