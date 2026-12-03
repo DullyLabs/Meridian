@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct TimeGridView: View {
     private static let rowHeight: CGFloat = 52
+    private static let rowPitch = Double(rowHeight + 4)
 
     @AppStorage("cities") private var stored = City.defaultIDs
     @AppStorage("twelveHour") private var twelveHour = CityTime.uses12Hour(.autoupdatingCurrent)
@@ -70,6 +71,7 @@ struct TimeGridView: View {
     @State private var drag: (from: Int, to: Int)?
     @State private var lastClick: Int?
     @State private var adding = false
+    @GestureState private var rowDrag: RowDrag?
 
     private var cities: [City] { City.list(stored) }
     private func save(_ cities: [City]) { stored = cities.map(\.id).joined(separator: "\n") }
@@ -170,6 +172,16 @@ struct TimeGridView: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         }
         .frame(height: Self.rowHeight)
+        .contentShape(.rect)
+        .shifted(row: index, by: rowDrag, count: cities.count, pitch: Self.rowPitch)
+        // Past 3 points, as the HIG asks, so a click still opens ⋯.
+        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .updating($rowDrag) { value, state, _ in state = RowDrag(from: index, dy: value.translation.height) }
+            .onEnded { value in
+                withAnimation(.snappy) { save(RowDrag(from: index, dy: value.translation.height).apply(to: cities, pitch: Self.rowPitch)) }
+            })
+        .accessibilityAction(named: "Move Up") { if index > 0 { move(index, by: -1, in: cities) } }
+        .accessibilityAction(named: "Move Down") { if index < cities.count - 1 { move(index, by: 1, in: cities) } }
     }
 
     private func clock(_ date: Date, _ zone: TimeZone) -> String { TimeGrid.clock(date, zone, twelveHour: twelveHour) }
@@ -187,7 +199,7 @@ struct TimeGridView: View {
 
     private func timeline(cities: [City], columns: [Date], now: Double?, range: ClosedRange<Int>?, work: [ClosedRange<Int>]) -> some View {
         VStack(spacing: 4) {
-            ForEach(cities) { city in
+            ForEach(Array(cities.enumerated()), id: \.element.id) { row, city in
                 HStack(spacing: HourCellView.gap) {
                     let cells = TimeGrid.cells(in: city.timeZone, columns: columns, at: city.coordinate)
                     ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
@@ -195,6 +207,7 @@ struct TimeGridView: View {
                     }
                 }
                 .frame(height: Self.rowHeight)
+                .shifted(row: row, by: rowDrag, count: cities.count, pitch: Self.rowPitch)
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -264,6 +277,16 @@ struct TimeGridView: View {
         var cities = cities
         cities.swapAt(index, index + step)
         save(cities)
+    }
+}
+
+private extension View {
+    /// A row's place while a city is dragged: the dragged row follows the pointer on top, the others slide aside.
+    func shifted(row: Int, by drag: RowDrag?, count: Int, pitch: Double) -> some View {
+        let dragged = drag?.from == row
+        return offset(y: drag?.offset(row: row, pitch: pitch, count: count) ?? 0)
+            .zIndex(dragged ? 1 : 0)
+            .animation(dragged ? nil : .snappy, value: drag)
     }
 }
 
