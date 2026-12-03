@@ -94,7 +94,8 @@ struct HourCellView: View {
         .fontWidth(.compressed)
         .monospacedDigit()
         .foregroundStyle(ink)
-        .minimumScaleFactor(0.5).lineLimit(1)
+        // Only the widget's small cells shrink to fit; in the grid one cell shrinking alone would stand out.
+        .minimumScaleFactor(large ? 1 : 0.5).lineLimit(1)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(sky.color, in: .rect(cornerRadius: 2))
         .skyEdge(ink)
