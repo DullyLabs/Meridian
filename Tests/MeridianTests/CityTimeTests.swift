@@ -436,3 +436,22 @@ struct MenuBarTests {
         #expect(MenuBarLabel.title([.local], date: date, twelveHour: false) == nil)
     }
 }
+
+struct GridStateTests {
+    /// Issue #12: pick 6 PM, go to tomorrow, then Today. The grid must be back on now with nothing picked, so the
+    /// rows show the live time instead of 6 PM.
+    @Test func testTodayReturnsToNow() {
+        var grid = GridState()
+        grid.drag = (18, 18)
+        grid.endDrag()
+        grid.dayOffset += 1
+        #expect(!grid.atNow)
+        grid.goToNow()
+        #expect(grid.dayOffset == 0)
+        #expect(grid.selection(columns: 24) == nil)
+        #expect(grid.atNow)
+        // Today's page with a pick on it still has somewhere to go back to.
+        grid.drag = (18, 18)
+        #expect(!grid.atNow)
+    }
+}
