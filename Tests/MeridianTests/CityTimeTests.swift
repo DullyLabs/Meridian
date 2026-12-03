@@ -376,6 +376,15 @@ struct CityTimeTests {
             == "London: Tue, Nov 3, 2:00 PM - 4:00 PM\nTokyo: Tue, Nov 3, 11:00 PM - Wed, Nov 4, 1:00 AM")
     }
 
+    @Test func testCopyTextIsThePickedHoursInEveryCityAndNothingWithoutAPick() {
+        let cities = ["Asia/Singapore", "Europe/London", "America/New_York", "Asia/Tokyo"].map { City(name: City.cityName($0), zone: $0) }
+        let day = columns(home: "Asia/Singapore", day: "2026-11-23T04:00:00Z")
+        #expect(TimeGrid.copyText(cities, columns: day, picked: TimeGrid.picked((18, 18), columns: day.count), twelveHour: false)
+            == "Singapore: Mon 23 Nov, 18:00 - 19:00\nLondon: Mon 23 Nov, 10:00 - 11:00\nNew York: Mon 23 Nov, 05:00 - 06:00\nTokyo: Mon 23 Nov, 19:00 - 20:00")
+        #expect(TimeGrid.copyText(cities, columns: day, picked: TimeGrid.picked(nil, columns: day.count), twelveHour: false) == nil)
+        #expect(TimeGrid.picked((30, 20), columns: day.count) == 20...23)
+    }
+
     private func work(_ zones: [String], day: String) -> [ClosedRange<Int>] {
         TimeGrid.sharedWorkHours(zones.map { City(name: City.cityName($0), zone: $0) }, columns: columns(home: zones[0], day: day))
     }

@@ -101,6 +101,17 @@ enum TimeGrid {
         .replacingOccurrences(of: "\u{202F}", with: " ")
     }
 
+    /// The hours picked by a click or drag, clamped since a pick made on a longer day can outlast a shorter one
+    /// (daylight saving days have 23 or 25 columns); nil when nothing is picked.
+    static func picked(_ drag: (from: Int, to: Int)?, columns: Int) -> ClosedRange<Int>? {
+        drag.map { (min($0.from, $0.to)...max($0.from, $0.to)).clamped(to: 0...(columns - 1)) }
+    }
+
+    /// What Copy puts on the clipboard: the picked hours' start and end in every city, or nil with nothing picked.
+    static func copyText(_ cities: [City], columns: [Date], picked: ClosedRange<Int>?, twelveHour: Bool) -> String? {
+        picked.map { summary(cities, start: columns[$0.lowerBound], end: columns[$0.upperBound] + 3600, twelveHour: twelveHour) }
+    }
+
     private static func locale(_ twelveHour: Bool) -> Locale { Locale(identifier: twelveHour ? "en_US" : "en_GB") }
 
     /// How far through `column` the fractional `position` is, or nil when it's in another column.

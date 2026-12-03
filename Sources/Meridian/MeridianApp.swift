@@ -70,6 +70,7 @@ struct TimeGridView: View {
     @State private var drag: (from: Int, to: Int)?
     @State private var lastClick: Int?
     @State private var adding = false
+    @FocusState private var gridFocused: Bool
 
     private var cities: [City] { City.list(stored) }
     private func save(_ cities: [City]) { stored = cities.map(\.id).joined(separator: "\n") }
@@ -81,11 +82,12 @@ struct TimeGridView: View {
             let position = TimeGrid.position(of: context.date, in: columns)
             let work = TimeGrid.sharedWorkHours(cities, columns: columns)
             let now = position.map { Int($0) }
-            // Clamped, since a selection made on a longer day can outlast it (daylight saving days have 23 or 25 columns).
-            let range = (drag.map { min($0.from, $0.to)...max($0.from, $0.to) } ?? (hovered ?? now).map { $0...$0 })?
-                .clamped(to: 0...(columns.count - 1))
+            let picked = TimeGrid.picked(drag, columns: columns.count)
+            let range = picked ?? (hovered ?? now).map { $0...$0 }
+            // Only an explicit pick is copied, never the hovered or current hour.
+            let copyText = TimeGrid.copyText(cities, columns: columns, picked: picked, twelveHour: twelveHour)
             VStack(spacing: 18) {
-                toolbar(cities: cities, columns: columns, noWork: TimeGrid.noSharedWorkHours(cities, work: work))
+                toolbar(cities: cities, columns: columns, noWork: TimeGrid.noSharedWorkHours(cities, work: work), copyText: copyText)
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(spacing: 4) {
                         ForEach(Array(cities.enumerated()), id: \.element.id) { index, city in
@@ -93,7 +95,7 @@ struct TimeGridView: View {
                         }
                     }
                     .frame(width: 300)
-                    timeline(cities: cities, columns: columns, now: position, range: range, work: work)
+                    timeline(cities: cities, columns: columns, now: position, range: range, work: work, copyText: copyText)
                 }
                 Spacer(minLength: 0)
             }
@@ -107,7 +109,7 @@ struct TimeGridView: View {
         }
     }
 
-    private func toolbar(cities: [City], columns: [Date], noWork: Bool) -> some View {
+    private func toolbar(cities: [City], columns: [Date], noWork: Bool, copyText: String?) -> some View {
         HStack {
             Button("Today") { dayOffset = 0 }.disabled(dayOffset == 0)
             Button { dayOffset -= 1 } label: { Image(systemName: "chevron.left") }
@@ -118,6 +120,9 @@ struct TimeGridView: View {
             Spacer()
             Picker("", selection: $twelveHour) { Text("am pm").tag(true); Text("24").tag(false) }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Button("Copy", systemImage: "doc.on.doc") { copyText.map(copy) }
+                .disabled(copyText == nil)
+                .help(copyText == nil ? "Click or drag across hours to pick a time to copy" : "Copy the picked time in every city (⌘C)")
             // Stays enabled at the limit, so a click explains it instead of doing nothing.
             let full = City.limitMessage(count: cities.count)
             Button("Add City", systemImage: "plus") { adding = true }
@@ -180,12 +185,12 @@ struct TimeGridView: View {
         return Numerals(time: parts[0], period: parts.count > 1 ? parts[1] : nil, size: 22)
     }
 
-    private func copy(_ cities: [City], start: Date, end: Date?) {
+    private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(TimeGrid.summary(cities, start: start, end: end, twelveHour: twelveHour), forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
-    private func timeline(cities: [City], columns: [Date], now: Double?, range: ClosedRange<Int>?, work: [ClosedRange<Int>]) -> some View {
+    private func timeline(cities: [City], columns: [Date], now: Double?, range: ClosedRange<Int>?, work: [ClosedRange<Int>], copyText: String?) -> some View {
         VStack(spacing: 4) {
             ForEach(cities) { city in
                 HStack(spacing: HourCellView.gap) {
@@ -229,17 +234,21 @@ struct TimeGridView: View {
                         }
                         // Clicking the single selected hour again clears the selection.
                         .onEnded { _ in
+                            gridFocused = true
                             if let drag, drag.from == drag.to, drag.from == lastClick { self.drag = nil; lastClick = nil }
                             else { lastClick = drag.flatMap { $0.from == $0.to ? $0.from : nil } }
                         })
                     .onContinuousHover { phase in
                         if case .active(let point) = phase { hovered = min(max(Int(point.x / width), 0), columns.count - 1) } else { hovered = nil }
                     }
+                    // Focus lets Edit › Copy and ⌘C reach the pick; with nothing picked they stay disabled.
+                    .focusable().focusEffectDisabled().focused($gridFocused)
+                    .onCopyCommand(perform: copyText.map { text in { [NSItemProvider(object: text as NSString)] } })
                     .contextMenu {
                         if let range {
                             let start = columns[range.lowerBound], end = columns[range.upperBound] + 3600
-                            Button("Copy Start Time") { copy(cities, start: start, end: nil) }
-                            Button("Copy Start and End Times") { copy(cities, start: start, end: end) }
+                            Button("Copy Start Time") { copy(TimeGrid.summary(cities, start: start, end: nil, twelveHour: twelveHour)) }
+                            Button("Copy Start and End Times") { copy(TimeGrid.summary(cities, start: start, end: end, twelveHour: twelveHour)) }
                         }
                     }
             }
