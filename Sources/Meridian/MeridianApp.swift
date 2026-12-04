@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct TimeGridView: View {
     private static let rowHeight: CGFloat = 52
     private static let rowPitch = Double(rowHeight + 4)
+    private static let infoWidth: CGFloat = 300
 
     @AppStorage("cities") private var stored = City.defaultIDs
     @AppStorage("twelveHour") private var twelveHour = CityTime.uses12Hour(.autoupdatingCurrent)
@@ -72,6 +73,7 @@ struct TimeGridView: View {
     @State private var grid: GridState
     @State private var adding = false
     @GestureState private var rowDrag: RowDrag?
+    @State private var columnX: CGFloat = 0
 
     init(grid: GridState = GridState()) { _grid = State(initialValue: grid) }
 
@@ -93,7 +95,7 @@ struct TimeGridView: View {
                             info(index: index, city: city, cities: cities, columns: columns, range: range, now: context.date, live: grid.dayOffset == 0)
                         }
                     }
-                    .frame(width: 300)
+                    .frame(width: Self.infoWidth)
                     timeline(cities: cities, columns: columns, now: position, range: range, work: work)
                 }
                 Spacer(minLength: 0)
@@ -179,11 +181,14 @@ struct TimeGridView: View {
         }
         .frame(height: Self.rowHeight)
         .contentShape(.rect)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { columnX = $0 }
         .shifted(row: index, by: rowDrag, count: cities.count, pitch: Self.rowPitch)
         // Past 3 points, as the HIG asks, so a click still opens ⋯.
         .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
             .updating($rowDrag) { value, state, _ in state = RowDrag(from: index, dy: value.translation.height) }
             .onEnded { value in
+                // Letting go outside the column cancels the move.
+                guard (columnX...(columnX + Self.infoWidth)).contains(value.location.x) else { return }
                 withAnimation(.snappy) { save(RowDrag(from: index, dy: value.translation.height).apply(to: cities, pitch: Self.rowPitch)) }
             })
         .accessibilityAction(named: "Move Up") { if index > 0 { move(index, by: -1, in: cities) } }
