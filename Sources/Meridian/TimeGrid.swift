@@ -139,3 +139,29 @@ enum TimeGrid {
         return "\(sign)\(abs(minutes) / 60)" + (minutes % 60 == 0 ? "" : String(format: ":%02d", abs(minutes) % 60))
     }
 }
+
+/// Which day the grid shows, and which hours are picked or under the pointer.
+struct GridState {
+    var dayOffset = 0
+    var drag: (from: Int, to: Int)?
+    /// The single hour clicked last, so clicking it again clears the selection.
+    var lastClick: Int?
+    var hovered: Int?
+
+    /// The picked hours, else the hovered one, or nil to show the live time. Clamped, since a selection made on a
+    /// longer day can outlast it (daylight saving days have 23 or 25 columns).
+    func selection(columns: Int) -> ClosedRange<Int>? {
+        (drag.map { min($0.from, $0.to)...max($0.from, $0.to) } ?? hovered.map { $0...$0 })?.clamped(to: 0...(columns - 1))
+    }
+
+    /// Today's page with nothing picked, so Today has nothing to do.
+    var atNow: Bool { dayOffset == 0 && drag == nil }
+
+    mutating func goToNow() { dayOffset = 0; drag = nil; lastClick = nil }
+
+    /// Clicking the single selected hour again clears the selection.
+    mutating func endDrag() {
+        if let drag, drag.from == drag.to, drag.from == lastClick { self.drag = nil; lastClick = nil }
+        else { lastClick = drag.flatMap { $0.from == $0.to ? $0.from : nil } }
+    }
+}

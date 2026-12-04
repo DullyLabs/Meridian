@@ -11,9 +11,12 @@ struct MeridianApp: App {
 
     var body: some Scene {
         Window("Meridian", id: "main") {
+            // At 960 points a 25-hour day's cells are 22.7 points wide, and "12p" needs 19.6.
             TimeGridView().frame(minWidth: 960, minHeight: 420)
+                .background(FrameAutosave(key: "MainWindowFrame"))
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in openAtLogin = Self.loginItemOn }
         }
+        .defaultSize(width: 1280, height: 560)
         .commands {
             CommandGroup(after: .appSettings) {
                 Toggle("Desktop Widget", isOn: Binding(get: { showWidget }, set: { showWidget = $0; DesktopWidget.shared.setVisible($0) }))
@@ -65,12 +68,11 @@ struct TimeGridView: View {
     @AppStorage("cities") private var stored = City.defaultIDs
     @AppStorage("twelveHour") private var twelveHour = CityTime.uses12Hour(.autoupdatingCurrent)
     @Environment(\.openWindow) private var openWindow
-    @State private var dayOffset = 0
-    @State private var hovered: Int?
-    @State private var drag: (from: Int, to: Int)?
-    @State private var lastClick: Int?
+    @State private var grid: GridState
     @State private var adding = false
     @FocusState private var gridFocused: Bool
+
+    init(grid: GridState = GridState()) { _grid = State(initialValue: grid) }
 
     private var cities: [City] { City.list(stored) }
     private func save(_ cities: [City]) { stored = cities.map(\.id).joined(separator: "\n") }
@@ -78,20 +80,18 @@ struct TimeGridView: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             let cities = cities
-            let columns = TimeGrid.dayColumns(home: cities.first?.timeZone ?? .current, date: context.date, days: dayOffset)
+            let columns = TimeGrid.dayColumns(home: cities.first?.timeZone ?? .current, date: context.date, days: grid.dayOffset)
             let position = TimeGrid.position(of: context.date, in: columns)
             let work = TimeGrid.sharedWorkHours(cities, columns: columns)
-            let now = position.map { Int($0) }
-            let picked = TimeGrid.picked(drag, columns: columns.count)
-            let range = picked ?? (hovered ?? now).map { $0...$0 }
+            let range = grid.selection(columns: columns.count)
             // Only an explicit pick is copied, never the hovered or current hour.
-            let copyText = TimeGrid.copyText(cities, columns: columns, picked: picked, twelveHour: twelveHour)
+            let copyText = TimeGrid.copyText(cities, columns: columns, picked: TimeGrid.picked(grid.drag, columns: columns.count), twelveHour: twelveHour)
             VStack(spacing: 18) {
                 toolbar(cities: cities, columns: columns, noWork: TimeGrid.noSharedWorkHours(cities, work: work), copyText: copyText)
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(spacing: 4) {
                         ForEach(Array(cities.enumerated()), id: \.element.id) { index, city in
-                            info(index: index, city: city, cities: cities, columns: columns, range: range)
+                            info(index: index, city: city, cities: cities, columns: columns, range: range, now: context.date, live: grid.dayOffset == 0)
                         }
                     }
                     .frame(width: 300)
@@ -111,9 +111,10 @@ struct TimeGridView: View {
 
     private func toolbar(cities: [City], columns: [Date], noWork: Bool, copyText: String?) -> some View {
         HStack {
-            Button("Today") { dayOffset = 0 }.disabled(dayOffset == 0)
-            Button { dayOffset -= 1 } label: { Image(systemName: "chevron.left") }
-            Button { dayOffset += 1 } label: { Image(systemName: "chevron.right") }
+            Button("Today") { grid.goToNow() }
+                .keyboardShortcut("t").help("Go to now (⌘T)").disabled(grid.atNow)
+            Button { grid.dayOffset -= 1 } label: { Image(systemName: "chevron.left") }
+            Button { grid.dayOffset += 1 } label: { Image(systemName: "chevron.right") }
             Text(columns[0].formatted(Date.FormatStyle(timeZone: cities.first?.timeZone ?? .current).weekday(.wide).day().month(.wide)))
                 .caps(13)
             if noWork { Text("No shared working hours").caps(11).foregroundStyle(Palette.secondary) }
@@ -137,8 +138,9 @@ struct TimeGridView: View {
         }
     }
 
-    /// Left and middle columns: offset to home, city, and the selected range in that zone.
-    private func info(index: Int, city: City, cities: [City], columns: [Date], range: ClosedRange<Int>?) -> some View {
+    /// Left and middle columns: offset to home, city with its live time, and the selected range in that zone, or on
+    /// today's page the live time in large when nothing is selected.
+    private func info(index: Int, city: City, cities: [City], columns: [Date], range: ClosedRange<Int>?, now: Date, live: Bool) -> some View {
         let zone = city.timeZone
         let home = cities[0].timeZone
         let offset = zone.secondsFromGMT(for: columns[0]) - home.secondsFromGMT(for: columns[0])
@@ -149,18 +151,23 @@ struct TimeGridView: View {
             .caps(12).frame(width: 36).foregroundStyle(Palette.secondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text(city.displayName).caps(12)
-                if city.zone != "UTC" { Text(TimeGrid.utcOffset(zone, at: columns[0])).caps(10).foregroundStyle(Palette.secondary) }
+                Text([clock(now, zone), city.zone == "UTC" ? nil : TimeGrid.utcOffset(zone, at: now)].compactMap { $0 }.joined(separator: " · "))
+                    .caps(10).minimumScaleFactor(0.8).foregroundStyle(Color.now)
             }
             .frame(width: 110, alignment: .leading)
-            if let range {
-                let start = columns[range.lowerBound], end = columns[range.upperBound] + 3600
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(city.displayName), now \(clock(now, zone))")
+            if let start = range.map({ columns[$0.lowerBound] }) ?? (live ? now : nil) {
+                let end = range.map { columns[$0.upperBound] + 3600 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         numerals(start, zone)
-                        Text("–").font(.system(size: 16, weight: .light))
-                        numerals(end, zone)
+                        if let end {
+                            Text("–").font(.system(size: 16, weight: .light))
+                            numerals(end, zone)
+                        }
                     }
-                    let days = [start, end - 1].map { $0.formatted(Date.FormatStyle(timeZone: zone).weekday(.abbreviated).month(.abbreviated).day()) }
+                    let days = [start, (end ?? start + 1) - 1].map { $0.formatted(Date.FormatStyle(timeZone: zone).weekday(.abbreviated).month(.abbreviated).day()) }
                     Text(days[0] == days[1] ? days[0] : days.joined(separator: " \u{2192} "))
                         .caps(10).foregroundStyle(Palette.secondary)
                 }
@@ -230,16 +237,11 @@ struct TimeGridView: View {
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { value in
                             let column = { (x: CGFloat) in min(max(Int(x / width), 0), columns.count - 1) }
-                            drag = (column(value.startLocation.x), column(value.location.x))
+                            grid.drag = (column(value.startLocation.x), column(value.location.x))
                         }
-                        // Clicking the single selected hour again clears the selection.
-                        .onEnded { _ in
-                            gridFocused = true
-                            if let drag, drag.from == drag.to, drag.from == lastClick { self.drag = nil; lastClick = nil }
-                            else { lastClick = drag.flatMap { $0.from == $0.to ? $0.from : nil } }
-                        })
+                        .onEnded { _ in gridFocused = true; grid.endDrag() })
                     .onContinuousHover { phase in
-                        if case .active(let point) = phase { hovered = min(max(Int(point.x / width), 0), columns.count - 1) } else { hovered = nil }
+                        if case .active(let point) = phase { grid.hovered = min(max(Int(point.x / width), 0), columns.count - 1) } else { grid.hovered = nil }
                     }
                     // Focus lets Edit › Copy and ⌘C reach the pick; with nothing picked they stay disabled.
                     .focusable().focusEffectDisabled().focused($gridFocused)
