@@ -107,3 +107,30 @@ struct City: Identifiable, Hashable {
         return cities.filter { seen.insert($0.name).inserted }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }()
 }
+
+/// A city row being dragged to a new place in the list, `dy` points from where it started.
+struct RowDrag: Equatable {
+    let from: Int
+    let dy: Double
+
+    /// The row it lands on: the nearest one to the pointer, within the list.
+    func target(pitch: Double, count: Int) -> Int { min(max(from + Int((dy / pitch).rounded()), 0), count - 1) }
+
+    /// How far row `row` shifts while dragging: the dragged row follows the pointer, the rows it passes make room.
+    func offset(row: Int, pitch: Double, count: Int) -> Double {
+        let target = target(pitch: pitch, count: count)
+        if row == from { return min(max(dy, -Double(from) * pitch), Double(count - 1 - from) * pitch) }
+        if from < row, row <= target { return -pitch }
+        if target <= row, row < from { return pitch }
+        return 0
+    }
+
+    /// `items` with the dragged one moved to its target.
+    func apply<T>(to items: [T], pitch: Double) -> [T] {
+        // The list can change mid-drag (a city removed elsewhere), leaving the index stale.
+        guard items.indices.contains(from) else { return items }
+        var items = items
+        items.insert(items.remove(at: from), at: target(pitch: pitch, count: items.count))
+        return items
+    }
+}

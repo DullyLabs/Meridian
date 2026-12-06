@@ -64,12 +64,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct TimeGridView: View {
     private static let rowHeight: CGFloat = 52
+    private static let rowPitch = Double(rowHeight + 4)
+    private static let infoWidth: CGFloat = 300
 
     @AppStorage("cities") private var stored = City.defaultIDs
     @AppStorage("twelveHour") private var twelveHour = CityTime.uses12Hour(.autoupdatingCurrent)
     @Environment(\.openWindow) private var openWindow
     @State private var grid: GridState
     @State private var adding = false
+    @GestureState private var rowDrag: RowDrag?
+    @State private var columnX: CGFloat = 0
     @FocusState private var gridFocused: Bool
 
     init(grid: GridState = GridState()) { _grid = State(initialValue: grid) }
@@ -94,7 +98,7 @@ struct TimeGridView: View {
                             info(index: index, city: city, cities: cities, columns: columns, range: range, now: context.date, live: grid.dayOffset == 0)
                         }
                     }
-                    .frame(width: 300)
+                    .frame(width: Self.infoWidth)
                     timeline(cities: cities, columns: columns, now: position, range: range, work: work, copyText: copyText)
                 }
                 Spacer(minLength: 0)
@@ -182,6 +186,19 @@ struct TimeGridView: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         }
         .frame(height: Self.rowHeight)
+        .contentShape(.rect)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { columnX = $0 }
+        .shifted(row: index, by: rowDrag, count: cities.count, pitch: Self.rowPitch)
+        // Past 3 points, as the HIG asks, so a click still opens ⋯.
+        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .updating($rowDrag) { value, state, _ in state = RowDrag(from: index, dy: value.translation.height) }
+            .onEnded { value in
+                // Letting go outside the column cancels the move.
+                guard (columnX...(columnX + Self.infoWidth)).contains(value.location.x) else { return }
+                withAnimation(.snappy) { save(RowDrag(from: index, dy: value.translation.height).apply(to: cities, pitch: Self.rowPitch)) }
+            })
+        .accessibilityAction(named: "Move Up") { if index > 0 { move(index, by: -1, in: cities) } }
+        .accessibilityAction(named: "Move Down") { if index < cities.count - 1 { move(index, by: 1, in: cities) } }
     }
 
     private func clock(_ date: Date, _ zone: TimeZone) -> String { TimeGrid.clock(date, zone, twelveHour: twelveHour) }
@@ -199,7 +216,7 @@ struct TimeGridView: View {
 
     private func timeline(cities: [City], columns: [Date], now: Double?, range: ClosedRange<Int>?, work: [ClosedRange<Int>], copyText: String?) -> some View {
         VStack(spacing: 4) {
-            ForEach(cities) { city in
+            ForEach(Array(cities.enumerated()), id: \.element.id) { row, city in
                 HStack(spacing: HourCellView.gap) {
                     let cells = TimeGrid.cells(in: city.timeZone, columns: columns, at: city.coordinate)
                     ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
@@ -207,6 +224,7 @@ struct TimeGridView: View {
                     }
                 }
                 .frame(height: Self.rowHeight)
+                .shifted(row: row, by: rowDrag, count: cities.count, pitch: Self.rowPitch)
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -275,6 +293,16 @@ struct TimeGridView: View {
         var cities = cities
         cities.swapAt(index, index + step)
         save(cities)
+    }
+}
+
+private extension View {
+    /// A row's place while a city is dragged: the dragged row follows the pointer on top, the others slide aside.
+    func shifted(row: Int, by drag: RowDrag?, count: Int, pitch: Double) -> some View {
+        let dragged = drag?.from == row
+        return offset(y: drag?.offset(row: row, pitch: pitch, count: count) ?? 0)
+            .zIndex(dragged ? 1 : 0)
+            .animation(dragged ? nil : .snappy, value: drag)
     }
 }
 
