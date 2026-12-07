@@ -214,6 +214,28 @@ struct CityTimeTests {
         #expect(newDays(cells("Europe/London", cols)) == [0, 20])
     }
 
+    @Test func testOffsetFollowsThePickedHourAcrossNewYorksFallBack() {
+        // 2026-11-01 in Kolkata: New York leaves EDT at 06:00Z, 11:30 IST, so it is 9:30 behind before and 10:30 after.
+        let kolkata = TimeZone(identifier: "Asia/Kolkata")!, newYork = TimeZone(identifier: "America/New_York")!
+        let cols = columns(home: "Asia/Kolkata", day: "2026-11-01T06:00:00Z")
+        let offset = { (range: ClosedRange<Int>?, now: Date) in
+            TimeGrid.offset(between: newYork, and: kolkata, at: TimeGrid.shownTime(columns: cols, range: range, now: now))
+        }
+        #expect(offset(11...11, cols[0]) == -34_200)                       // 11:00 IST, 01:30 EDT
+        #expect(offset(12...13, cols[0]) == -37_800)                       // 12:00 IST, 01:30 EST
+        #expect(offset(nil, instant("2026-11-01T08:00:00Z")) == -37_800)   // nothing picked: now
+        #expect(offset(nil, instant("2026-11-01T04:00:00Z")) == -34_200)
+    }
+
+    @Test func testOffsetFollowsThePickedHourAcrossTheHomeZonesSpringForward() {
+        // 2026-03-29 in London: 01:00 GMT becomes 02:00 BST, so Kolkata goes from 5:30 ahead to 4:30 ahead.
+        let london = TimeZone(identifier: "Europe/London")!, kolkata = TimeZone(identifier: "Asia/Kolkata")!
+        let cols = columns(home: "Europe/London", day: "2026-03-29T12:00:00Z")
+        let offset = { (range: ClosedRange<Int>) in TimeGrid.offset(between: kolkata, and: london, at: TimeGrid.shownTime(columns: cols, range: range, now: cols[0])) }
+        #expect(offset(0...0) == 19_800)   // 00:00 GMT
+        #expect(offset(1...1) == 16_200)   // 02:00 BST
+    }
+
     @Test func testLondonHomeDaylightSavingDays() {
         // 2026-03-29: 00:00 GMT is 00:00Z; 01:00Z is already 02:00 BST.
         let spring = columns(home: "Europe/London", day: "2026-03-29T12:00:00Z")

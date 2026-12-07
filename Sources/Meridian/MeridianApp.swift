@@ -147,7 +147,7 @@ struct TimeGridView: View {
     private func info(index: Int, city: City, cities: [City], columns: [Date], range: ClosedRange<Int>?, now: Date, live: Bool) -> some View {
         let zone = city.timeZone
         let home = cities[0].timeZone
-        let offset = zone.secondsFromGMT(for: columns[0]) - home.secondsFromGMT(for: columns[0])
+        let offset = TimeGrid.offset(between: zone, and: home, at: TimeGrid.shownTime(columns: columns, range: range, now: now))
         return HStack(spacing: 8) {
             Group {
                 if index == 0 { Image(systemName: "house.fill") } else { Text(TimeGrid.offset(offset) ?? "0") }

@@ -18,7 +18,7 @@ struct CityTime {
         time = date.formatted(style.hour(.defaultDigits(amPM: .omitted)).minute())
         period = Self.uses12Hour(locale) ? (calendar.component(.hour, from: date) < 12 ? calendar.amSymbol : calendar.pmSymbol) : nil
 
-        let offset = zone.secondsFromGMT(for: date) - localZone.secondsFromGMT(for: date)
+        let offset = TimeGrid.offset(between: zone, and: localZone, at: date)
         var localCalendar = calendar
         localCalendar.timeZone = localZone
         // Each zone's own calendar day, since shifting the date by the offset lands an hour out across a daylight saving change.

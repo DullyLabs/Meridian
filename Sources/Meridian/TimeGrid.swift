@@ -126,6 +126,16 @@ enum TimeGrid {
         return Double(index) + date.timeIntervalSince(columns[index]) / 3600
     }
 
+    /// The moment a row's offset describes: the start of the picked hours, or now with nothing picked.
+    static func shownTime(columns: [Date], range: ClosedRange<Int>?, now: Date) -> Date {
+        range.map { columns[$0.lowerBound] } ?? now
+    }
+
+    /// Seconds `zone` is ahead of `home` at `date`, which a daylight saving change on either side can move during a day.
+    static func offset(between zone: TimeZone, and home: TimeZone, at date: Date) -> Int {
+        zone.secondsFromGMT(for: date) - home.secondsFromGMT(for: date)
+    }
+
     /// "UTC+5:30", "UTC-8" or "UTC".
     static func utcOffset(_ zone: TimeZone, at date: Date) -> String {
         "UTC" + (offset(zone.secondsFromGMT(for: date)) ?? "")
