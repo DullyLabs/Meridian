@@ -146,13 +146,9 @@ struct TimeGridView: View {
     /// today's page the live time in large when nothing is selected.
     private func info(index: Int, city: City, cities: [City], columns: [Date], range: ClosedRange<Int>?, now: Date, live: Bool) -> some View {
         let zone = city.timeZone
-        let home = cities[0].timeZone
-        let offset = TimeGrid.offset(between: zone, and: home, at: TimeGrid.shownTime(columns: columns, range: range, now: now))
+        let badges = TimeGrid.offsetBadges(cities.map(\.timeZone), at: TimeGrid.shownTime(columns: columns, range: range, now: now))
         return HStack(spacing: 8) {
-            Group {
-                if index == 0 { Image(systemName: "house.fill") } else { Text(TimeGrid.offset(offset) ?? "0") }
-            }
-            .caps(12).frame(width: 36).foregroundStyle(Palette.secondary)
+            OffsetBadge(index: index, badges: badges).foregroundStyle(Palette.secondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text(city.displayName).caps(12)
                 Text([clock(now, zone), city.zone == "UTC" ? nil : TimeGrid.utcOffset(zone, at: now)].compactMap { $0 }.joined(separator: " · "))
@@ -349,5 +345,19 @@ private struct CityPicker: View {
     private func move(_ step: Int, in results: [City]) -> KeyPress.Result {
         highlighted = min(max(highlighted + step, 0), max(results.count - 1, 0))
         return .handled
+    }
+}
+
+/// A row's offset to home, as wide as the widest badge in the list so every city name starts at the same x.
+struct OffsetBadge: View {
+    let index: Int
+    let badges: [String]
+
+    var body: some View {
+        ZStack {
+            ForEach(badges.indices, id: \.self) { Text(badges[$0]).hidden() }
+            if index == 0 { Image(systemName: "house.fill") } else { Text(badges[index]) }
+        }
+        .caps(12).monospacedDigit().fixedSize().frame(minWidth: 36)
     }
 }
