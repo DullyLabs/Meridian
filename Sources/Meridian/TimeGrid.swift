@@ -136,6 +136,11 @@ enum TimeGrid {
         zone.secondsFromGMT(for: date) - home.secondsFromGMT(for: date)
     }
 
+    /// Each row's badge: "" for home, "0" when level with it, else "+2:30" or "−11".
+    static func offsetBadges(_ zones: [TimeZone], at date: Date) -> [String] {
+        zones.indices.map { $0 == 0 ? "" : offset(offset(between: zones[$0], and: zones[0], at: date)) ?? "0" }
+    }
+
     /// "UTC+5:30", "UTC-8" or "UTC".
     static func utcOffset(_ zone: TimeZone, at date: Date) -> String {
         "UTC" + (offset(zone.secondsFromGMT(for: date)) ?? "")
